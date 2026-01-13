@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Proctored Test</title>
+  <style>
+    #testArea { display:none; }
+    video { border:1px solid #333; }
+  </style>
+</head>
+<body>
+
+<h2>Rules:</h2>
+<ul>
+  <li>Test duration: 30 minutes</li>
+  <li>No switching tabs (2 warnings then test ends)</li>
+  <li>Camera will take snapshots periodically</li>
+</ul>
+
+<h3>Enter your details:</h3>
+Name: <input type="text" id="name"><br>
+Email: <input type="email" id="email"><br>
+<button onclick="startTest()">Start Test</button>
+
+<div id="testArea">
+  <h3>Time left: <span id="timer">30:00</span></h3>
+  <iframe id="formFrame" src="YOUR_GOOGLE_FORM_LINK" width="100%" height="600"></iframe>
+</div>
+
+<video id="video" width="320" height="240" autoplay></video>
+
+<script>
+let warnings = 0;
+let timerInterval;
+let webAppURL = "https://script.google.com/macros/s/AKfycbxd4FSi9GI0qIowEYPxYVvc05_cw2ICvwNT7cyEpXsHCkgQ7EL1eSZ8xfLqgNQ8hQs4/exec"; // Paste your Apps Script URL here
+
+function startTest() {
+  const name = document.getElementById('name').value;
+  const email = document.getElementById('email').value;
+  if(!name || !email) { alert("Enter details"); return; }
+
+  document.getElementById('testArea').style.display = 'block';
+  document.querySelector('h2').style.display = 'none';
+  document.querySelector('h3').style.display = 'none';
+  document.querySelector('button').style.display = 'none';
+
+  logEvent(name, email, "Test Started");
+
+  startTimer(30*60);
+  startCamera(name, email);
+}
+
+function startTimer(duration) {
+  let time = duration;
+  timerInterval = setInterval(() => {
+    let min = Math.floor(time/60);
+    let sec = time % 60;
+    document.getElementById('timer').textContent = `${min}:${sec<10?'0'+sec:sec}`;
+    if(time <= 0) {
+      clearInterval(timerInterval);
+      alert("Time's up!");
+      logEvent(document.getElementById('name').value, document.getElementById('email').value, "Time Ended");
+      endTest();
+    }
+    time--;
+  }, 1000);
+}
+
+function startCamera(name, email) {
+  const video = document.getElementById('video');
+  navigator.mediaDevices.getUserMedia({video:true})
+    .then(stream => {
+      video.srcObject = stream;
+      setInterval(() => takeSnapshot(name,email), 60000); // every 1 min
+    })
+    .catch(err => alert("Camera access denied"));
+}
+
+function takeSnapshot(name,email) {
+  const video = document.getElementById('video');
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video,0,0);
+  const imgData = canvas.toDataURL('image/png');
+  logEvent(name, email, "Snapshot Taken", imgData);
+}
+
+function logEvent(name,email,event,snapshot="") {
+  fetch(webAppURL, {
+    method: "POST",
+    body: JSON.stringify({name,email,event,snapshot})
+  });
+}
+
+window.onblur = () => {
+  warnings++;
+  const name = document.getElementById('name').value;
+  const email = document.getElementById('email').value;
+  if(warnings <= 2) alert(`Warning ${warnings}: Do not switch tabs`);
+  logEvent(name,email,`Tab switch warning ${warnings}`);
+  if(warnings > 2) {
+    alert("Test ended due to multiple tab switches");
+    logEvent(name,email,"Test Ended due to tab switch");
+    endTest();
+  }
+}
+
+function endTest() {
+  clearInterval(timerInterval);
+  alert("Submit your Google Form now!");
+  // Optionally auto-submit Google Form if needed via Apps Script (advanced)
+}
+</script>
+
+</body>
+</html>
